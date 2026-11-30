@@ -1,0 +1,175 @@
+// Generated register defines for eth_idma
+
+#ifndef _ETH_IDMA_REG_DEFS_
+#define _ETH_IDMA_REG_DEFS_
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+// Register width
+#define ETH_IDMA_PARAM_REG_WIDTH 32
+
+// lower 4 bytes of the devices MAC address
+#define ETH_IDMA_LOW_ADDR_REG_OFFSET 0x0
+
+// upper 2 bytes of the devices MAC address, cooked, loopback, promiscuous
+// flag, irq_en
+#define ETH_IDMA_MACHI_REG_OFFSET 0x4
+#define ETH_IDMA_MACHI_UPPER_ADDR_MASK 0xffff
+#define ETH_IDMA_MACHI_UPPER_ADDR_OFFSET 0
+#define ETH_IDMA_MACHI_UPPER_ADDR_FIELD \
+  ((bitfield_field32_t) { .mask = ETH_IDMA_MACHI_UPPER_ADDR_MASK, .index = ETH_IDMA_MACHI_UPPER_ADDR_OFFSET })
+#define ETH_IDMA_MACHI_COOKED_BIT 16
+#define ETH_IDMA_MACHI_LOOPBACK_BIT 17
+#define ETH_IDMA_MACHI_SPARE_MASK 0xf
+#define ETH_IDMA_MACHI_SPARE_OFFSET 18
+#define ETH_IDMA_MACHI_SPARE_FIELD \
+  ((bitfield_field32_t) { .mask = ETH_IDMA_MACHI_SPARE_MASK, .index = ETH_IDMA_MACHI_SPARE_OFFSET })
+#define ETH_IDMA_MACHI_PROMISCUOUS_BIT 22
+#define ETH_IDMA_MACHI_IRQ_EN_BIT 23
+
+// mdio control register
+#define ETH_IDMA_MDIO_REG_OFFSET 0x8
+#define ETH_IDMA_MDIO_MDIO_CLK_BIT 0
+#define ETH_IDMA_MDIO_MDIO_O_BIT 1
+#define ETH_IDMA_MDIO_MDIO_OE_BIT 2
+#define ETH_IDMA_MDIO_MDIO_I_BIT 3
+
+// TX busy
+#define ETH_IDMA_TX_BUSY_REG_OFFSET 0xc
+#define ETH_IDMA_TX_BUSY_TX_BUSY_BIT 0
+
+// TX frame check register
+#define ETH_IDMA_TX_FCS_REG_OFFSET 0x10
+
+// RX frame check register
+#define ETH_IDMA_RX_FCS_REG_OFFSET 0x14
+
+// receive status register
+#define ETH_IDMA_RSR_REG_OFFSET 0x18
+#define ETH_IDMA_RSR_RX_COMPLETE_BIT 0
+#define ETH_IDMA_RSR_RX_IRQ_BIT 1
+
+// Source Address
+#define ETH_IDMA_SRC_ADDR_REG_OFFSET 0x1c
+
+// Destination Address
+#define ETH_IDMA_DST_ADDR_REG_OFFSET 0x20
+
+// Number of bytes
+#define ETH_IDMA_LENGTH_REG_OFFSET 0x24
+#define ETH_IDMA_LENGTH_NUM_BYTES_MASK 0xfff
+#define ETH_IDMA_LENGTH_NUM_BYTES_OFFSET 0
+#define ETH_IDMA_LENGTH_NUM_BYTES_FIELD \
+  ((bitfield_field32_t) { .mask = ETH_IDMA_LENGTH_NUM_BYTES_MASK, .index = ETH_IDMA_LENGTH_NUM_BYTES_OFFSET })
+
+// Source protocol of iDMA
+#define ETH_IDMA_SRC_PROTOCOL_REG_OFFSET 0x28
+#define ETH_IDMA_SRC_PROTOCOL_SRC_PROTOCOL_MASK 0x7
+#define ETH_IDMA_SRC_PROTOCOL_SRC_PROTOCOL_OFFSET 0
+#define ETH_IDMA_SRC_PROTOCOL_SRC_PROTOCOL_FIELD \
+  ((bitfield_field32_t) { .mask = ETH_IDMA_SRC_PROTOCOL_SRC_PROTOCOL_MASK, .index = ETH_IDMA_SRC_PROTOCOL_SRC_PROTOCOL_OFFSET })
+
+// Destination protocol of iDMA
+#define ETH_IDMA_DST_PROTOCOL_REG_OFFSET 0x2c
+#define ETH_IDMA_DST_PROTOCOL_DST_PROTOCOL_MASK 0x7
+#define ETH_IDMA_DST_PROTOCOL_DST_PROTOCOL_OFFSET 0
+#define ETH_IDMA_DST_PROTOCOL_DST_PROTOCOL_FIELD \
+  ((bitfield_field32_t) { .mask = ETH_IDMA_DST_PROTOCOL_DST_PROTOCOL_MASK, .index = ETH_IDMA_DST_PROTOCOL_DST_PROTOCOL_OFFSET })
+
+// iDMA transaction ID
+#define ETH_IDMA_AXI_ID_REG_OFFSET 0x30
+#define ETH_IDMA_AXI_ID_AXI_ID_BIT 0
+
+// src options
+#define ETH_IDMA_OPT_SRC_REG_OFFSET 0x34
+#define ETH_IDMA_OPT_SRC_BURST_MASK 0x3
+#define ETH_IDMA_OPT_SRC_BURST_OFFSET 0
+#define ETH_IDMA_OPT_SRC_BURST_FIELD \
+  ((bitfield_field32_t) { .mask = ETH_IDMA_OPT_SRC_BURST_MASK, .index = ETH_IDMA_OPT_SRC_BURST_OFFSET })
+#define ETH_IDMA_OPT_SRC_CACHE_MASK 0xf
+#define ETH_IDMA_OPT_SRC_CACHE_OFFSET 2
+#define ETH_IDMA_OPT_SRC_CACHE_FIELD \
+  ((bitfield_field32_t) { .mask = ETH_IDMA_OPT_SRC_CACHE_MASK, .index = ETH_IDMA_OPT_SRC_CACHE_OFFSET })
+#define ETH_IDMA_OPT_SRC_LOCK_BIT 6
+#define ETH_IDMA_OPT_SRC_PROT_MASK 0x7
+#define ETH_IDMA_OPT_SRC_PROT_OFFSET 7
+#define ETH_IDMA_OPT_SRC_PROT_FIELD \
+  ((bitfield_field32_t) { .mask = ETH_IDMA_OPT_SRC_PROT_MASK, .index = ETH_IDMA_OPT_SRC_PROT_OFFSET })
+#define ETH_IDMA_OPT_SRC_QOS_MASK 0xf
+#define ETH_IDMA_OPT_SRC_QOS_OFFSET 10
+#define ETH_IDMA_OPT_SRC_QOS_FIELD \
+  ((bitfield_field32_t) { .mask = ETH_IDMA_OPT_SRC_QOS_MASK, .index = ETH_IDMA_OPT_SRC_QOS_OFFSET })
+#define ETH_IDMA_OPT_SRC_REGION_MASK 0xf
+#define ETH_IDMA_OPT_SRC_REGION_OFFSET 14
+#define ETH_IDMA_OPT_SRC_REGION_FIELD \
+  ((bitfield_field32_t) { .mask = ETH_IDMA_OPT_SRC_REGION_MASK, .index = ETH_IDMA_OPT_SRC_REGION_OFFSET })
+
+// dst options
+#define ETH_IDMA_OPT_DST_REG_OFFSET 0x38
+#define ETH_IDMA_OPT_DST_BURST_MASK 0x3
+#define ETH_IDMA_OPT_DST_BURST_OFFSET 0
+#define ETH_IDMA_OPT_DST_BURST_FIELD \
+  ((bitfield_field32_t) { .mask = ETH_IDMA_OPT_DST_BURST_MASK, .index = ETH_IDMA_OPT_DST_BURST_OFFSET })
+#define ETH_IDMA_OPT_DST_CACHE_MASK 0xf
+#define ETH_IDMA_OPT_DST_CACHE_OFFSET 2
+#define ETH_IDMA_OPT_DST_CACHE_FIELD \
+  ((bitfield_field32_t) { .mask = ETH_IDMA_OPT_DST_CACHE_MASK, .index = ETH_IDMA_OPT_DST_CACHE_OFFSET })
+#define ETH_IDMA_OPT_DST_LOCK_BIT 6
+#define ETH_IDMA_OPT_DST_PROT_MASK 0x7
+#define ETH_IDMA_OPT_DST_PROT_OFFSET 7
+#define ETH_IDMA_OPT_DST_PROT_FIELD \
+  ((bitfield_field32_t) { .mask = ETH_IDMA_OPT_DST_PROT_MASK, .index = ETH_IDMA_OPT_DST_PROT_OFFSET })
+#define ETH_IDMA_OPT_DST_QOS_MASK 0xf
+#define ETH_IDMA_OPT_DST_QOS_OFFSET 10
+#define ETH_IDMA_OPT_DST_QOS_FIELD \
+  ((bitfield_field32_t) { .mask = ETH_IDMA_OPT_DST_QOS_MASK, .index = ETH_IDMA_OPT_DST_QOS_OFFSET })
+#define ETH_IDMA_OPT_DST_REGION_MASK 0xf
+#define ETH_IDMA_OPT_DST_REGION_OFFSET 14
+#define ETH_IDMA_OPT_DST_REGION_FIELD \
+  ((bitfield_field32_t) { .mask = ETH_IDMA_OPT_DST_REGION_MASK, .index = ETH_IDMA_OPT_DST_REGION_OFFSET })
+
+// backend options
+#define ETH_IDMA_BEO_REG_OFFSET 0x3c
+#define ETH_IDMA_BEO_DECOUPLE_AW_BIT 0
+#define ETH_IDMA_BEO_DECOUPLE_RW_BIT 1
+#define ETH_IDMA_BEO_SRC_MAX_LLEN_MASK 0x7
+#define ETH_IDMA_BEO_SRC_MAX_LLEN_OFFSET 2
+#define ETH_IDMA_BEO_SRC_MAX_LLEN_FIELD \
+  ((bitfield_field32_t) { .mask = ETH_IDMA_BEO_SRC_MAX_LLEN_MASK, .index = ETH_IDMA_BEO_SRC_MAX_LLEN_OFFSET })
+#define ETH_IDMA_BEO_DST_MAX_LLEN_MASK 0x7
+#define ETH_IDMA_BEO_DST_MAX_LLEN_OFFSET 5
+#define ETH_IDMA_BEO_DST_MAX_LLEN_FIELD \
+  ((bitfield_field32_t) { .mask = ETH_IDMA_BEO_DST_MAX_LLEN_MASK, .index = ETH_IDMA_BEO_DST_MAX_LLEN_OFFSET })
+#define ETH_IDMA_BEO_SRC_REDUCE_LEN_BIT 8
+#define ETH_IDMA_BEO_DST_REDUCE_LEN_BIT 9
+
+// last transfer
+#define ETH_IDMA_LAST_REG_OFFSET 0x40
+#define ETH_IDMA_LAST_LAST_BIT 0
+
+// idma request valid
+#define ETH_IDMA_REQ_VALID_REG_OFFSET 0x44
+#define ETH_IDMA_REQ_VALID_REQ_VALID_BIT 0
+
+// idma request ready
+#define ETH_IDMA_REQ_READY_REG_OFFSET 0x48
+#define ETH_IDMA_REQ_READY_REQ_READY_BIT 0
+
+// idma response ready
+#define ETH_IDMA_RSP_READY_REG_OFFSET 0x4c
+#define ETH_IDMA_RSP_READY_RSP_READY_BIT 0
+
+// idma response valid
+#define ETH_IDMA_RSP_VALID_REG_OFFSET 0x50
+#define ETH_IDMA_RSP_VALID_RSP_VALID_BIT 0
+
+// this signal indicates dma can be configured now
+#define ETH_IDMA_DMA_RX_EN_REG_OFFSET 0x54
+#define ETH_IDMA_DMA_RX_EN_DMA_RX_EN_BIT 0
+
+#ifdef __cplusplus
+}  // extern "C"
+#endif
+#endif  // _ETH_IDMA_REG_DEFS_
+// End generated register defines for eth_idma

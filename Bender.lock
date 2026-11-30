@@ -418,10 +418,10 @@ packages:
     dependencies:
     - axi_slice
   pulp-ethernet:
-    revision: 2bea11658d2bc368ae2af0a3f71b4253ba4f713f
+    revision: null
     version: null
     source:
-      Git: https://github.com/pulp-platform/pulp-ethernet.git
+      Path: hw/ip/pulp-ethernet
     dependencies:
     - axi
     - axi_stream
@@ -444,6 +444,7 @@ packages:
     - common_cells
     - cv32e40p
     - event_unit_flex
+    - flex-v
     - hci
     - hier-icache
     - ibex
@@ -454,14 +455,13 @@ packages:
     - redmule
     - redundancy_cells
     - register_interface
-    - flex-v
     - scm
     - softex
     - tech_cells_generic
     - timer_unit
   redmule:
     revision: 78696fb0d6d429bdad2e38740792648d44095605
-    version: null
+    version: 2.0.4
     source:
       Git: https://github.com/pulp-platform/redmule.git
     dependencies:
