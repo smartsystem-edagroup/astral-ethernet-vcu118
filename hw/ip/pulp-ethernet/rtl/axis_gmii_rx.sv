@@ -26,6 +26,10 @@ Author: Alex Forencich <alex@alexforencich.com>
 Date:   Thu Nov 8 13:15:47 2018 -0800
 
 Modified by Jonathan Kimmitt to extract CRC bytes
+
+Modified: the FCS verdict is held in fcs_bad_reg and
+put on tuser of the LAST FCS byte (the one with tlast). Before, tuser = 1 sat on the last
+payload byte, where axis_async_fifo (DROP_BAD_FRAME) does not look, so bad frames were kept.
  
 lfsr submodule renamed rgmii_lfsr to avoid name clash with main project
 */
@@ -122,6 +126,7 @@ reg m_axis_tuser_reg, m_axis_tuser_next;
 
 reg error_bad_frame_reg, error_bad_frame_next;
 reg error_bad_fcs_reg, error_bad_fcs_next;
+reg fcs_bad_reg, fcs_bad_next;   // FCS verdict, held from end of payload to the last FCS byte
 reg [31:0] fcs_next;
 reg [31:0] crc_state;
 reg [1:0] crc_cnt, crc_cnt_next;
@@ -165,6 +170,7 @@ always @* begin
 
     error_bad_frame_next = 1'b0;
     error_bad_fcs_next = 1'b0;
+    fcs_bad_next = fcs_bad_reg;
     fcs_next = fcs_reg;
     crc_cnt_next = crc_cnt;
     rx_complete_next = 1'b0;
@@ -186,6 +192,7 @@ always @* begin
                 reset_crc = 1'b1;
                 eth_busy_next = 1'b0;
                 rx_complete_next = 1'b0;
+                fcs_bad_next = 1'b0;
                 if (gmii_rx_dv_d4 && !gmii_rx_er_d4 && gmii_rxd_d4 == ETH_SFD) begin
                     state_next = STATE_PAYLOAD;
                 end else begin
@@ -217,16 +224,19 @@ always @* begin
                     state_next = STATE_WAIT_LAST;
                 end else if (!gmii_rx_dv) begin
                     // end of packet
+                    // the verdict is NOT put on this byte (no tlast here): it is held
+                    // in fcs_bad_reg and output with the last FCS byte (STATE_CRC).
+                    m_axis_tuser_next = 1'b0;
                     if (gmii_rx_er_d0 || gmii_rx_er_d1 || gmii_rx_er_d2 || gmii_rx_er_d3) begin
                         // error received in FCS bytes
-                        m_axis_tuser_next = 1'b1;
+                        fcs_bad_next = 1'b1;
                         error_bad_frame_next = 1'b1;
                     end else if ({gmii_rxd_d0, gmii_rxd_d1, gmii_rxd_d2, gmii_rxd_d3} == ~crc_next) begin
                         // FCS good
-                        m_axis_tuser_next = 1'b0;
+                        fcs_bad_next = 1'b0;
                     end else begin
                         // FCS bad
-                        m_axis_tuser_next = 1'b1;
+                        fcs_bad_next = 1'b1;
                         error_bad_frame_next = 1'b1;
                         error_bad_fcs_next = 1'b1;
                     end
@@ -248,6 +258,8 @@ always @* begin
                     // end of packet + CRC bytes
                     fcs_next = crc_next;
                     m_axis_tlast_next = 1'b1;
+                    m_axis_tuser_next = fcs_bad_reg;   // verdict on the tlast byte
+                    fcs_bad_next = 1'b0;               // cleared at end of frame
                     rx_complete_next = 1'b1;
                     state_next = STATE_IDLE;
                 end else begin
@@ -276,6 +288,7 @@ always_ff @(posedge clk or posedge rst) begin
 
         error_bad_frame_reg <= 1'b0;
         error_bad_fcs_reg <= 1'b0;
+        fcs_bad_reg <= 1'b0;
 
         fcs_reg <= 32'hFFFFFFFF;
         crc_state <= 32'hFFFFFFFF;
@@ -310,6 +323,7 @@ always_ff @(posedge clk or posedge rst) begin
 
         error_bad_frame_reg <= error_bad_frame_next;
         error_bad_fcs_reg <= error_bad_fcs_next;
+        fcs_bad_reg <= fcs_bad_next;
 
         fcs_reg <= fcs_next;
         crc_cnt <= crc_cnt_next;
