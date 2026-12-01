@@ -3,7 +3,7 @@
 // Clock domains:
 //   clk125_out : from the AMD PCS/PMA core. MAC, TX FIFO read side, RX FIFO write side,
 //                MAC address filter, length counter, length FIFO write side.
-//   clk_125_0  : framing_top / upsizer side. ONLY the axis_async_fifo ports live here.
+//   clk_125_0  : downsizer / upsizer side. ONLY the axis_async_fifo ports live here.
 //   clk_i      : iDMA and registers. Length FIFO read side, pop, IRQ, ERR_RX.
 //
 // Resets:
@@ -33,7 +33,7 @@ module eth_mac_1g_gmii_fifo #(
   input  logic                gmii_rx_er,
   input  logic                sgmii_clk_en,
 
-  // AXI-Stream towards framing_top / upsizer - clk_125_0
+  // AXI-Stream towards downsizer / upsizer - clk_125_0
   input  logic [7:0]          tx_tdata,
   input  logic                tx_tvalid,
   input  logic                tx_tlast,
