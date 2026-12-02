@@ -43,24 +43,18 @@ module eth_idma_wrap #(
   input  logic                    clk_i,
   input  logic                    rst_ni, 
   /// Etherent clocks
-  input  logic                    eth_clk_i, 
-  /// Only for Genesys2 delay control
-  input  logic                    eth_clk200_i,
-  /// Ethernet: 1000BASE-T RGMII
-  input  logic                    phy_rx_clk_i,
-  input  logic    [3:0]           phy_rxd_i,
-  input  logic                    phy_rx_ctl_i,
-  output logic                    phy_tx_clk_o,
-  output logic    [3:0]           phy_txd_o,
-  output logic                    phy_tx_ctl_o,
-  output logic                    phy_resetn_o,
-  input  logic                    phy_intn_i,
-  input  logic                    phy_pme_i,
-  /// Ethernet MDIO
-  input  logic                    phy_mdio_i,
-  output logic                    phy_mdio_o,
-  output logic                    phy_mdio_oe,
-  output logic                    phy_mdc_o,
+  input  logic                    eth_clk_i,
+  /// Ethernet: GMII towards the PCS/PMA (SGMII) core, all on clk125_out.
+  /// PHY reset and MDIO are driven outside this block.
+  input  logic                    clk125_out_i,
+  input  logic                    rst_125_out_i,
+  input  logic                    sgmii_clk_en_i,
+  output logic    [7:0]           gmii_txd_o,
+  output logic                    gmii_tx_en_o,
+  output logic                    gmii_tx_er_o,
+  input  logic    [7:0]           gmii_rxd_i,
+  input  logic                    gmii_rx_dv_i,
+  input  logic                    gmii_rx_er_i,
   /// iDMA testmode
   input  logic                    testmode_i,
   /// iDMA AXI Interface
@@ -96,8 +90,9 @@ module eth_idma_wrap #(
     .devmode_i(1'b1)
   );
 
-  logic rx_req_en;
-  
+  localparam int unsigned RxLenWidth = 13;
+  localparam logic [2:0]  SrcProtoEthRx = 3'h5; // AXI Stream source = Ethernet RX
+
   /// Address type
   typedef logic [AddrWidth-1:0]   addr_t;
   typedef logic [DataWidth-1:0]   data_t;
@@ -161,8 +156,9 @@ module eth_idma_wrap #(
   
   logic  idma_req_valid, idma_req_ready, idma_rsp_ready, idma_rsp_valid;  
   logic  clk_125_0, clk_125_90;
-  logic [15:0] eth_len;
-  logic dma_rx_en;
+  logic [RxLenWidth-1:0] rx_len;
+  logic                  rx_len_valid;
+  logic                  req_valid_q, rx_req, rx_reject, rx_accept;
 
   /// AXI request and response
   axi_req_t     axi_read_req,axi_write_req;
@@ -209,9 +205,24 @@ module eth_idma_wrap #(
 
   assign idma_reg_req.opt.last                   = reg2hw.last.q;
 
-  assign idma_req_valid                          = reg2hw.req_valid.q;
+  // RX request rejection: a NEW RX request (rising edge of req_valid) while the RX
+  // length FIFO is empty is not presented to the backend and req_valid is cleared.
+  // Same cycle and same signal (rx_len_valid) as the ERR_RX set in eth_mac_1g_gmii_fifo.
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) req_valid_q <= 1'b0;
+    else         req_valid_q <= reg2hw.req_valid.q;
+  end
+
+  assign rx_req    = reg2hw.req_valid.q & (reg2hw.src_protocol.q == SrcProtoEthRx);
+  assign rx_reject = rx_req & ~req_valid_q & ~rx_len_valid;
+
+  assign idma_req_valid                          = reg2hw.req_valid.q & ~rx_reject;
   assign idma_rsp_ready                          = reg2hw.rsp_ready.q;
-  
+
+  // RX request accepted by the backend: the length FIFO pops on the same condition
+  assign rx_accept = idma_req_valid & idma_req_ready
+                   & (reg2hw.src_protocol.q == SrcProtoEthRx);
+
   always_comb begin
     hw2reg.req_valid.d = 1'b0;
     hw2reg.rsp_ready.d = 1'b0;
@@ -221,6 +232,9 @@ module eth_idma_wrap #(
       hw2reg.req_valid.de = 1'b1;
       hw2reg.rsp_ready.d = 1'b1;
       hw2reg.rsp_ready.de = 1'b1;
+    end
+    if (rx_reject) begin
+      hw2reg.req_valid.de = 1'b1;
     end
   end
 
@@ -276,76 +290,54 @@ module eth_idma_wrap #(
   );
 
   eth_top #(
-    .DataWidth          (  DataWidth         ), 
-    .RegAddrWidth       (  RegAddrWidth      ),
+    .DataWidth          (  DataWidth         ),
     .IdWidth            (  AxiIdWidth        ),
     .DestWidth          (  AxiIdWidth        ),
     .axi_stream_req_t   (  axi_stream_req_t  ),
     .axi_stream_rsp_t   (  axi_stream_rsp_t  ),
-    .reg2hw_itf_t       (  eth_idma_reg2hw_t ),
-    .hw2reg_itf_t       (  eth_idma_hw2reg_t )
+    .reg2hw_itf_t       (  eth_idma_reg2hw_t )
   ) i_eth_top (
+    .clk_i              (  clk_i             ),
     .rst_ni             (  rst_ni            ),
-    .clk_i              (  clk_125_0         ),
-    .clk90_int          (  clk_125_90        ),
-    .clk200_int         (  eth_clk200_i      ),
-    .phy_rx_clk         (  phy_rx_clk_i      ),
-    .phy_rxd            (  phy_rxd_i         ),
-    .phy_rx_ctl         (  phy_rx_ctl_i      ),
-    .phy_tx_clk         (  phy_tx_clk_o      ),
-    .phy_txd            (  phy_txd_o         ),
-    .phy_tx_ctl         (  phy_tx_ctl_o      ),
-    .phy_reset_n        (  phy_resetn_o      ),
-    .phy_int_n          (  phy_intn_i        ),
-    .phy_pme_n          (  phy_pme_i         ),
-    .phy_mdio_i         (  phy_mdio_i        ),
-    .phy_mdio_o         (  phy_mdio_o        ),
-    .phy_mdio_oe        (  phy_mdio_oe       ),
-    .phy_mdc            (  phy_mdc           ), 
-    .tx_axis_req_i      (  eth_axis_tx_req   ), 
+    .clk_125_0_i        (  clk_125_0         ),
+    .clk125_out         (  clk125_out_i      ),
+    .rst_125_out        (  rst_125_out_i     ),
+    .sgmii_clk_en       (  sgmii_clk_en_i    ),
+    .gmii_txd           (  gmii_txd_o        ),
+    .gmii_tx_en         (  gmii_tx_en_o      ),
+    .gmii_tx_er         (  gmii_tx_er_o      ),
+    .gmii_rxd           (  gmii_rxd_i        ),
+    .gmii_rx_dv         (  gmii_rx_dv_i      ),
+    .gmii_rx_er         (  gmii_rx_er_i      ),
+    .tx_axis_req_i      (  eth_axis_tx_req   ),
     .tx_axis_rsp_o      (  eth_axis_tx_rsp   ),
     .rx_axis_req_o      (  eth_axis_rx_rsp   ),
     .rx_axis_rsp_i      (  eth_axis_rx_req   ),
     .idma_req_ready     (  idma_req_ready    ),
-    .idma_rsp_valid     (  idma_rsp_valid    ),        
     .reg2hw_i           (  reg2hw            ),
-    .hw2reg_o           (                    ),
-    .eth_rx_irq_o       (  eth_rx_irq_o      ),
-    .eth_len            (  eth_len           ),
-    .dma_en             (  dma_rx_en         )
+    .rx_len_o           (  rx_len            ),
+    .rx_len_valid_o     (  rx_len_valid      ),
+    .eth_rx_irq_o       (  eth_rx_irq_o      )
   );
-  
-  assign hw2reg.dma_rx_en.de = dma_rx_en;
-  assign hw2reg.dma_rx_en.d =  dma_rx_en;
+
+  // IDMA_RX_EN shows the state of the length FIFO (1 = at least one frame queued)
+  assign hw2reg.dma_rx_en.de = 1'b1;
+  assign hw2reg.dma_rx_en.d  = rx_len_valid;
   assign hw2reg.rsp_valid.d = idma_rsp_valid;
   assign hw2reg.rsp_valid.de = reg2hw.req_valid.q | idma_rsp_valid;
 
-  always_ff @(posedge clk_i or negedge rst_ni) begin
-    if (~rst_ni) begin
-      rx_req_en <= 0;
-    end else if (eth_rx_irq_o) begin
-      rx_req_en <= 1;
-    end else if (!idma_req_ready) begin
-      rx_req_en <= 0;
-    end
-  end
-
-  // if on-chip devvice works as TX, dma length is set by the core
-  // otherwise, dma lengths should be set by hardware as RX
+  // TX: length set by software. RX: length from the head of the RX length FIFO,
+  // i.e. the length of the frame the RX stream will deliver next.
   always_comb begin
-    idma_reg_req.length = reg2hw.length.q; 
-    hw2reg.length.de = 1'b0; // Default de to 0
-    hw2reg.length.d = 0;
-    if(rx_req_en) begin
-      if (eth_len > 0 && eth_len <= 16'h05DC) begin
-        idma_reg_req.length = eth_len;
-        hw2reg.length.de = 1'b1;
-        hw2reg.length.d = eth_len;
-      end else if (eth_len > 16'h0600) begin
-        idma_reg_req.length = 16'h002a;
-        hw2reg.length.de = 1'b1;
-        hw2reg.length.d = 16'h002a;
-      end
+    idma_reg_req.length = reg2hw.length.q;
+    hw2reg.length.de = 1'b0;
+    hw2reg.length.d  = '0;
+    if (reg2hw.src_protocol.q == SrcProtoEthRx) begin
+      idma_reg_req.length = tf_len_t'(rx_len);
+    end
+    if (rx_accept) begin
+      hw2reg.length.de = 1'b1;
+      hw2reg.length.d  = rx_len; // register is 12 bits wide: a 4096-byte frame reads 0
     end
   end
   

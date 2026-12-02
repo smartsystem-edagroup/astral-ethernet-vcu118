@@ -112,18 +112,17 @@ module carfield
   output logic [ 3:0]                                 spih_ot_sd_o,
   output logic [ 3:0]                                 spih_ot_sd_en_o,
   input  logic [ 3:0]                                 spih_ot_sd_i,
-  // ETHERNET interface
-  input  logic                                        eth_rxck_i,
-  input  logic                                        eth_rxctl_i,
-  input  logic  [ 3:0]                                eth_rxd_i,
-  input  logic                                        eth_md_i,
-  output logic                                        eth_txck_o,
-  output logic                                        eth_txctl_o,
-  output logic  [ 3:0]                                eth_txd_o,
-  output logic                                        eth_md_o,
-  output logic                                        eth_md_oe,
-  output logic                                        eth_mdc_o,
-  output logic                                        eth_rst_n_o,
+  // ETHERNET interface: GMII towards an external PCS/PMA (SGMII) core,
+  // all on eth_gmii_clk_i. eth_gmii_rst_i is active high.
+  input  logic                                        eth_gmii_clk_i,
+  input  logic                                        eth_gmii_rst_i,
+  input  logic                                        eth_gmii_clk_en_i,
+  input  logic  [ 7:0]                                eth_gmii_rxd_i,
+  input  logic                                        eth_gmii_rx_dv_i,
+  input  logic                                        eth_gmii_rx_er_i,
+  output logic  [ 7:0]                                eth_gmii_txd_o,
+  output logic                                        eth_gmii_tx_en_o,
+  output logic                                        eth_gmii_tx_er_o,
   // CAN interface
   input  logic                                        can_rx_i,
   output logic                                        can_tx_o,
@@ -1998,18 +1997,9 @@ if (CarfieldIslandsCfg.ethernet.enable) begin : gen_ethernet
     .data_o  ( ),
     .busy_o  ( )
   );
-  // The Ethernet RGMII interfaces mandates a clock of 125MHz (in 1GBit mode) for both TX and RX
-  // clocks. We generate a 125MHz clock starting from the `periph_clk`. The (integer) division value
-  // is SW-programmable.
-  localparam int unsigned EthRgmiiPhyClkDivWidth = 20;
-  // We assume a peripheral clock of 250MHz to get the 125MHz clock for the RGMII interface. Hence,
-  // the default division value after PoR is 250/125.
-  localparam int unsigned EthRgmiiPhyClkDivDefaultValue = 2;
-  logic [EthRgmiiPhyClkDivWidth-1:0] eth_rgmii_phy_clk_div_value;
-  logic                     eth_rgmii_phy_clk_div_value_valid;
-  logic                     eth_rgmii_phy_clk_div_value_ready;
-  logic                     eth_rgmii_phy_clk0;
-
+  // eth_clk clocks the byte-stream side of the Ethernet block (downsizer, upsizer and the
+  // read/write ports of the asynchronous FIFOs facing them). It is divided from `periph_clk`;
+  // the (integer) division value is SW-programmable. The MAC itself runs on eth_gmii_clk_i.
   clk_int_div #(
     .DIV_VALUE_WIDTH ( EthDivWidth ),
     .DEFAULT_DIV_VALUE ( DefaultEthClkDivValue  ),
@@ -2059,19 +2049,15 @@ if (CarfieldIslandsCfg.ethernet.enable) begin : gen_ethernet
     .eth_clk_i               ( eth_clk             ),
     .rst_ni                  ( periph_rst_n        ),
     .pwr_on_rst_ni           ( periph_pwr_on_rst_n ),
-    .phy_rx_clk_i            ( eth_rxck_i          ),
-    .phy_rxd_i               ( eth_rxd_i           ),
-    .phy_rx_ctl_i            ( eth_rxctl_i         ),
-    .phy_tx_clk_o            ( eth_txck_o          ),
-    .phy_txd_o               ( eth_txd_o           ),
-    .phy_tx_ctl_o            ( eth_txctl_o         ),
-    .phy_resetn_o            ( eth_rst_n_o         ),
-    .phy_intn_i              ( ),
-    .phy_pme_i               ( ),
-    .phy_mdio_i              ( eth_md_i            ),
-    .phy_mdio_o              ( eth_md_o            ),
-    .phy_mdio_oe             ( eth_md_oe           ),
-    .phy_mdc_o               ( eth_mdc_o           ),
+    .eth_gmii_clk_i          ( eth_gmii_clk_i      ),
+    .eth_gmii_rst_i          ( eth_gmii_rst_i      ),
+    .eth_gmii_clk_en_i       ( eth_gmii_clk_en_i   ),
+    .eth_gmii_rxd_i          ( eth_gmii_rxd_i      ),
+    .eth_gmii_rx_dv_i        ( eth_gmii_rx_dv_i    ),
+    .eth_gmii_rx_er_i        ( eth_gmii_rx_er_i    ),
+    .eth_gmii_txd_o          ( eth_gmii_txd_o      ),
+    .eth_gmii_tx_en_o        ( eth_gmii_tx_en_o    ),
+    .eth_gmii_tx_er_o        ( eth_gmii_tx_er_o    ),
     .testmode_i              ( test_mode_i         ),
     .axi_isolate_i           ( ethernet_isolate_req                 ),
     .axi_isolated_o          ( ethernet_isolated_rsp                ),
@@ -2102,13 +2088,9 @@ end else begin : gen_no_ethernet
   assign eth_clk                 = '0;
   assign ethernet_isolate_req    = '0;
   assign car_eth_rx_intr         = '0;
-  assign eth_md_o                = '0;
-  assign eth_md_oe               = '0;
-  assign eth_mdc_o               = '0;
-  assign eth_rst_n_o             = '0;
-  assign eth_txck_o              = '0;
-  assign eth_txctl_o             = '0;
-  assign eth_txd_o               = '0;
+  assign eth_gmii_txd_o          = '0;
+  assign eth_gmii_tx_en_o        = '0;
+  assign eth_gmii_tx_er_o        = '0;
 end
 
 // APB peripherals

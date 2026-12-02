@@ -228,12 +228,8 @@ module astral_wrap
   assign spih_ot_sd_i_s[1] = pad2soc_port_signals.periph.spi_ot.spih_ot_sd_1_i;
   assign spih_ot_sd_i_s[2] = pad2soc_port_signals.periph.spi_ot.spih_ot_sd_2_i;
   assign spih_ot_sd_i_s[3] = pad2soc_port_signals.periph.spi_ot.spih_ot_sd_3_i;
-  // ethernet
-  logic [3:0]                                eth_rxd_i_s;
-  assign eth_rxd_i_s[0]  = pad2soc_port_signals.periph.ethernet.eth_rxd_0_i;
-  assign eth_rxd_i_s[1]  = pad2soc_port_signals.periph.ethernet.eth_rxd_1_i;
-  assign eth_rxd_i_s[2]  = pad2soc_port_signals.periph.ethernet.eth_rxd_2_i;
-  assign eth_rxd_i_s[3]  = pad2soc_port_signals.periph.ethernet.eth_rxd_3_i;
+  // ethernet: carfield exposes a GMII interface for an FPGA PCS/PMA (SGMII) core,
+  // which does not exist on the chip. The Ethernet pad inputs are left unread.
 
   // gpio
   logic [31:0]              gpio_out_s;
@@ -355,12 +351,18 @@ module astral_wrap
   assign soc2pad_port_signals.periph.spi_ot.spih_ot_sd_3_o     = spih_ot_sd_o_s[3];
   assign soc2pad_port_signals.periph.spi_ot.spih_ot_sd_3_oen_i = spih_ot_sd_en_o_s[3];
   // can0 -- carfield itf
-  // ethernet
-  logic  [ 3:0]                                eth_txd_o_s;
-  assign soc2pad_port_signals.periph.ethernet.eth_txd_0_o = eth_txd_o_s[0];
-  assign soc2pad_port_signals.periph.ethernet.eth_txd_1_o = eth_txd_o_s[1];
-  assign soc2pad_port_signals.periph.ethernet.eth_txd_2_o = eth_txd_o_s[2];
-  assign soc2pad_port_signals.periph.ethernet.eth_txd_3_o = eth_txd_o_s[3];
+  // ethernet: no GMII PHY on the chip, the Ethernet pad outputs are tied to the
+  // values carfield drives when the Ethernet block is disabled.
+  assign soc2pad_port_signals.periph.ethernet.eth_txd_0_o  = 1'b0;
+  assign soc2pad_port_signals.periph.ethernet.eth_txd_1_o  = 1'b0;
+  assign soc2pad_port_signals.periph.ethernet.eth_txd_2_o  = 1'b0;
+  assign soc2pad_port_signals.periph.ethernet.eth_txd_3_o  = 1'b0;
+  assign soc2pad_port_signals.periph.ethernet.eth_txck_o   = 1'b0;
+  assign soc2pad_port_signals.periph.ethernet.eth_txctl_o  = 1'b0;
+  assign soc2pad_port_signals.periph.ethernet.eth_md_o     = 1'b0;
+  assign soc2pad_port_signals.periph.ethernet.eth_md_oen_i = 1'b0;
+  assign soc2pad_port_signals.periph.ethernet.eth_mdc_o    = 1'b0;
+  assign soc2pad_port_signals.periph.ethernet.eth_rst_no   = 1'b0;
 
   // External async register interface
   logic[1:0]              ext_reg_async_slv_req_src_out;
@@ -555,17 +557,16 @@ module astral_wrap
     .spih_ot_sd_en_o            ( spih_ot_sd_en_o_s                                 ),
     .spih_ot_sd_i               ( spih_ot_sd_i_s                                    ),
     // ethernet
-    .eth_rxck_i                 ( pad2soc_port_signals.periph.ethernet.eth_rxck_i   ),
-    .eth_rxctl_i                ( pad2soc_port_signals.periph.ethernet.eth_rxctl_i  ),
-    .eth_rxd_i                  ( eth_rxd_i_s                                       ),
-    .eth_md_i                   ( pad2soc_port_signals.periph.ethernet.eth_md_i     ),
-    .eth_txck_o                 ( soc2pad_port_signals.periph.ethernet.eth_txck_o   ),
-    .eth_txctl_o                ( soc2pad_port_signals.periph.ethernet.eth_txctl_o  ),
-    .eth_txd_o                  ( eth_txd_o_s                                       ),
-    .eth_md_o                   ( soc2pad_port_signals.periph.ethernet.eth_md_o     ),
-    .eth_md_oe                  ( soc2pad_port_signals.periph.ethernet.eth_md_oen_i ),
-    .eth_mdc_o                  ( soc2pad_port_signals.periph.ethernet.eth_mdc_o    ),
-    .eth_rst_n_o                ( soc2pad_port_signals.periph.ethernet.eth_rst_no   ),
+    // MAC held in reset (asynchronous assertion, no clock needed), no traffic
+    .eth_gmii_clk_i             ( 1'b0                                              ),
+    .eth_gmii_rst_i             ( 1'b1                                              ),
+    .eth_gmii_clk_en_i          ( 1'b0                                              ),
+    .eth_gmii_rxd_i             ( 8'h00                                             ),
+    .eth_gmii_rx_dv_i           ( 1'b0                                              ),
+    .eth_gmii_rx_er_i           ( 1'b0                                              ),
+    .eth_gmii_txd_o             (                                                   ),
+    .eth_gmii_tx_en_o           (                                                   ),
+    .eth_gmii_tx_er_o           (                                                   ),
     // can bus
     .can_rx_i                   ( pad2soc_port_signals.periph.can.can_rx_i          ),
     .can_tx_o                   ( soc2pad_port_signals.periph.can.can_tx_o          ),

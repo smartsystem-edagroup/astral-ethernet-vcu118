@@ -5,6 +5,10 @@
 // Authors:
 // - Thiemo Zaugg <zauggth@ethz.ch>
 // - Chaoqun Liang <chaoqun.liang@unibo.it>
+//
+// GMII version: the MAC, its asynchronous FIFOs and the RX length FIFO live in
+// eth_mac_1g_gmii_fifo. The PHY side is a GMII interface towards an external
+// PCS/PMA (SGMII) core. framing_top, rgmii_soc and rgmii_core are not used.
 
 `include "axi_stream/assign.svh"
 `include "axi_stream/typedef.svh"
@@ -21,54 +25,47 @@ module eth_top #(
   parameter int unsigned DestWidth       = 0,
   /// AXI Stream User Width
   parameter int unsigned UserWidth       = 1,
-  /// Register address width
-  parameter int unsigned RegAddrWidth    = 4,
     /// AXI Stream in request struct
   parameter type axi_stream_req_t        = logic,
   /// AXI Stream in response struct
   parameter type axi_stream_rsp_t        = logic,
   /// REGBUS
   parameter type reg2hw_itf_t            = logic,
-  parameter type hw2reg_itf_t            = logic
-  
+  /// RX length width (from eth_mac_1g_gmii_fifo)
+  localparam int unsigned LenWidth       = 13
+
 ) (
-  // Internal 125 MHz clock
+  // Register / iDMA clock (periph clock)
   input  wire                                  clk_i        ,
   input  wire                                  rst_ni       ,
-  input  wire                                  clk90_int    ,
-  input  wire                                  clk200_int   ,
-  // Ethernet: 1000BASE-T RGMII
-  input  wire                                  phy_rx_clk   ,
-  input  wire     [3:0]                        phy_rxd      ,
-  input  wire                                  phy_rx_ctl   ,
-  output wire                                  phy_tx_clk   ,
-  output wire     [3:0]                        phy_txd      ,
-  output wire                                  phy_tx_ctl   ,
-  output wire                                  phy_reset_n  ,
-  input  wire                                  phy_int_n    ,
-  input  wire                                  phy_pme_n    ,
-  // MDIO
-  input  wire                                  phy_mdio_i   ,
-  output reg                                   phy_mdio_o   ,
-  output reg                                   phy_mdio_oe  ,
-  output wire                                  phy_mdc      ,
-  // AXIS TX/RX
+  // Byte stream clock (downsizer, upsizer, FIFO ports on this side)
+  input  wire                                  clk_125_0_i  ,
+  // GMII towards the PCS/PMA core, all on clk125_out
+  input  wire                                  clk125_out   ,
+  input  wire                                  rst_125_out  ,
+  input  wire                                  sgmii_clk_en ,
+  output wire     [7:0]                        gmii_txd     ,
+  output wire                                  gmii_tx_en   ,
+  output wire                                  gmii_tx_er   ,
+  input  wire     [7:0]                        gmii_rxd     ,
+  input  wire                                  gmii_rx_dv   ,
+  input  wire                                  gmii_rx_er   ,
+  // AXIS TX/RX (clk_125_0_i)
   input  axi_stream_req_t                      tx_axis_req_i,
   output axi_stream_rsp_t                      tx_axis_rsp_o,
   output axi_stream_req_t                      rx_axis_req_o,
   input  axi_stream_rsp_t                      rx_axis_rsp_i,
-  
+  // iDMA handshake (clk_i)
   input  logic                                 idma_req_ready,
-  input  logic                                 idma_rsp_valid,
-  // Reg configs
+  // Reg configs (clk_i)
   input  reg2hw_itf_t                          reg2hw_i     ,
-  output hw2reg_itf_t                          hw2reg_o     , 
-  output logic                                 eth_rx_irq_o ,
-  output logic[15:0]                           eth_len,
-  output logic                                 dma_en
+  // RX length interface (clk_i)
+  output logic [LenWidth-1:0]                  rx_len_o     ,
+  output logic                                 rx_len_valid_o,
+  output logic                                 eth_rx_irq_o
 );
-  
-// ---------------- axis streams for the framing module ----------------------
+
+// ---------------- axis streams for the byte side ----------------------
   localparam int unsigned FramingDataWidth = 8;
   localparam int unsigned FramingIdWidth   = IdWidth;
   localparam int unsigned FramingDestWidth = DestWidth;
@@ -88,51 +85,61 @@ module eth_top #(
   s_framing_req_t s_framing_tx_req, s_framing_rx_req;
   s_framing_rsp_t s_framing_tx_rsp, s_framing_rx_rsp;
 
-// ---------------- END: axis streams for the framing module ----------------------
-  framing_top #(
-    .axi_stream_req_t  ( s_framing_req_t ),
-    .axi_stream_rsp_t  ( s_framing_rsp_t ),
-    .reg2hw_itf_t      ( reg2hw_itf_t    ),
-    .hw2reg_itf_t      ( hw2reg_itf_t    ),
-    .AW_REGBUS         ( RegAddrWidth    )
-  ) i_framing_top (
-    .rst_ni         ( rst_ni      ),
-    .clk_i          ( clk_i       ),
-    .clk90_int      ( clk90_int   ),
-    .clk200_int     ( clk200_int  ),
-    // Ethernet: 1000BASE-T RGMII
-    .phy_rx_clk     ( phy_rx_clk  ),
-    .phy_rxd        ( phy_rxd     ),
-    .phy_rx_ctl     ( phy_rx_ctl  ),
-    .phy_tx_clk     ( phy_tx_clk  ),
-    .phy_txd        ( phy_txd     ),
-    .phy_tx_ctl     ( phy_tx_ctl  ),
-    .phy_reset_n    ( phy_reset_n ),
-    .phy_int_n      ( phy_int_n   ),
-    .phy_pme_n      ( phy_pme_n   ),
+// ---------------- MAC + FIFOs ----------------------
 
-    // MDIO
-    .phy_mdio_i     ( phy_mdio_i  ),
-    .phy_mdio_o     ( phy_mdio_o  ),
-    .phy_mdio_oe    ( phy_mdio_oe ),
-    .phy_mdc        ( phy_mdc     ),
+  logic [7:0] rx_tdata;
+  logic       rx_tvalid, rx_tlast, rx_tuser;
 
-    // AXIS TX/RX
-    .tx_axis_req_i(s_framing_tx_req),
-    .tx_axis_rsp_o(s_framing_tx_rsp),
-    .rx_axis_req_o(s_framing_rx_req),
-    .rx_axis_rsp_i(s_framing_rx_rsp),
-
-    .idma_req_ready (idma_req_ready),
-    .idma_rsp_valid (idma_rsp_valid),
-
-    // Reg Interface
-    .reg2hw_i       ( reg2hw_i    ),
-    .hw2reg_o       ( hw2reg_o    ),
-    .eth_rx_irq_o   ( eth_rx_irq_o),
-    .eth_len        ( eth_len     ),
-    .dma_en         ( dma_en      )
+  eth_mac_1g_gmii_fifo i_eth_mac_1g_gmii_fifo (
+    .clk125_out     ( clk125_out                         ),
+    .rst_125_out    ( rst_125_out                        ),
+    .clk_125_0      ( clk_125_0_i                        ),
+    .clk_i          ( clk_i                              ),
+    .rst_ni         ( rst_ni                             ),
+    // GMII
+    .gmii_txd       ( gmii_txd                           ),
+    .gmii_tx_en     ( gmii_tx_en                         ),
+    .gmii_tx_er     ( gmii_tx_er                         ),
+    .gmii_rxd       ( gmii_rxd                           ),
+    .gmii_rx_dv     ( gmii_rx_dv                         ),
+    .gmii_rx_er     ( gmii_rx_er                         ),
+    .sgmii_clk_en   ( sgmii_clk_en                       ),
+    // TX stream from the downsizer
+    .tx_tdata       ( s_framing_tx_req.t.data            ),
+    .tx_tvalid      ( s_framing_tx_req.tvalid            ),
+    .tx_tlast       ( s_framing_tx_req.t.last            ),
+    .tx_tuser       ( s_framing_tx_req.t.user            ), // 1 = abort
+    .tx_tready      ( s_framing_tx_rsp.tready            ),
+    // RX stream to the upsizer
+    .rx_tdata       ( rx_tdata                           ),
+    .rx_tvalid      ( rx_tvalid                          ),
+    .rx_tlast       ( rx_tlast                           ),
+    .rx_tuser       ( rx_tuser                           ),
+    .rx_tready      ( s_framing_rx_rsp.tready            ),
+    // length FIFO, pop, IRQ
+    .rx_len_o       ( rx_len_o                           ),
+    .rx_len_valid_o ( rx_len_valid_o                     ),
+    .rx_irq_o       ( eth_rx_irq_o                       ),
+    .err_rx_o       (                                    ), // not in the register map yet
+    .err_rx_clr_i   ( 1'b0                               ),
+    // pop: the register value of req_valid (not gated), see eth_idma_wrap
+    .req_valid_i    ( reg2hw_i.req_valid.q               ),
+    .req_ready_i    ( idma_req_ready                     ),
+    .src_proto_i    ( reg2hw_i.src_protocol.q            ),
+    // MAC address filter
+    .mac_address_i  ( {reg2hw_i.machi.upper_addr.q, reg2hw_i.low_addr.q} ),
+    .promiscuous_i  ( reg2hw_i.machi.promiscuous.q       )
   );
+
+  always_comb begin
+    s_framing_rx_req        = '0;
+    s_framing_rx_req.t.data = rx_tdata;
+    s_framing_rx_req.t.last = rx_tlast;
+    s_framing_rx_req.t.user = rx_tuser;
+    s_framing_rx_req.t.strb = '1;
+    s_framing_rx_req.t.keep = '1;
+    s_framing_rx_req.tvalid = rx_tvalid;
+  end
 
   axi_stream_dw_downsizer #(
     .DataWidthIn          ( DataWidth        ),
@@ -145,7 +152,7 @@ module eth_top #(
     .axi_stream_out_req_t ( s_framing_req_t  ),
     .axi_stream_out_rsp_t ( s_framing_rsp_t  )
   ) i_axi_stream_dw_downsizer (
-    .clk_i      ( clk_i            ),
+    .clk_i      ( clk_125_0_i      ),
     .rst_ni     ( rst_ni           ),
     .in_req_i   ( tx_axis_req_i    ),
     .in_rsp_o   ( tx_axis_rsp_o    ),
@@ -164,7 +171,7 @@ module eth_top #(
     .axi_stream_out_req_t  ( axi_stream_req_t ),
     .axi_stream_out_rsp_t  ( axi_stream_rsp_t )
   ) i_axi_stream_dw_upsizer (
-    .clk_i     ( clk_i             ),
+    .clk_i     ( clk_125_0_i       ),
     .rst_ni    ( rst_ni            ),
     .in_req_i  ( s_framing_rx_req  ),
     .in_rsp_o  ( s_framing_rx_rsp  ),
