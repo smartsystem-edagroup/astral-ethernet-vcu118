@@ -39,6 +39,11 @@ if {[info exists ::env(GEN_AUX_JTAG)] && ($::env(GEN_AUX_JTAG)==1) && ($::env(XI
     import_files -fileset constrs_1 -norecurse constraints/$::env(XILINX_BOARD)_aux_jtag.xdc
 }
 
+# Add the on-board Ethernet PHY pins
+if {[info exists ::env(GEN_ETHERNET)] && ($::env(GEN_ETHERNET)==1) && ($::env(XILINX_BOARD)=="vcu118")} {
+    import_files -fileset constrs_1 -norecurse constraints/$::env(XILINX_BOARD)_ethernet.xdc
+}
+
 # Ips selection
 set ips $::env(XILINX_IP_PATHS)
 read_ip $ips
