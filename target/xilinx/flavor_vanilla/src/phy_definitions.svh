@@ -20,6 +20,10 @@
     `define USE_DDR4
   `endif
   `define USE_LED
+  // On-board DP83867 PHY over SGMII
+  `ifdef GEN_ETHERNET
+    `define USE_ETHERNET
+  `endif
 `endif
 
 `ifdef TARGET_VCU128

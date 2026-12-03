@@ -183,6 +183,8 @@ sources:
   - target: all(xilinx, fpga, xilinx_vanilla)
     files:
       - target/xilinx/src/cdc_dst_axi_err.sv
+      - target/xilinx/flavor_vanilla/src/mdio_master.v
+      - target/xilinx/flavor_vanilla/src/eth_phy_init.sv
       - target/xilinx/flavor_vanilla/src/carfield_top_xilinx.sv
       - target/xilinx/flavor_vanilla/src/dram_wrapper_xilinx.sv
       - target/xilinx/src/overrides/tc_clk_xilinx.sv

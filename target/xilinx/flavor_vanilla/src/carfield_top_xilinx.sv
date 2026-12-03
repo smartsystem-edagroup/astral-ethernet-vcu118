@@ -124,6 +124,19 @@ module carfield_top_xilinx
   output logic        led1_o,
 `endif
 
+`ifdef USE_ETHERNET
+  // On-board SGMII PHY
+  input  logic        phy_sgmii_rx_p,
+  input  logic        phy_sgmii_rx_n,
+  output logic        phy_sgmii_tx_p,
+  output logic        phy_sgmii_tx_n,
+  input  logic        phy_sgmii_clk_p,
+  input  logic        phy_sgmii_clk_n,
+  output logic        phy_reset_n,
+  output logic        phy_mdc,
+  inout  wire         phy_mdio,
+`endif
+
   output logic        uart_tx_o,
   input logic         uart_rx_i
 
@@ -157,13 +170,13 @@ module carfield_top_xilinx
   ///////////////////
 
 `ifdef USE_LED
-  assign led0_o      = '1;  // active-high
-
-  assign led1_o      = led1_q;  // active-high
-
   localparam LED_CYCLE_COUNT = 10000000;
   logic led1_d, led1_q;
   logic [23:0] led_counter_d, led_counter_q;
+
+  assign led0_o      = '1;  // active-high
+
+  assign led1_o      = led1_q;  // active-high
 
   always_comb begin
     led_counter_d = led_counter_q + 1;
@@ -471,6 +484,149 @@ module carfield_top_xilinx
   );
 `endif
 
+  //////////////
+  // Ethernet //
+  //////////////
+
+  // GMII between the SoC MAC and the SGMII PCS/PMA core, all on eth_gmii_clk
+  logic       eth_gmii_clk, eth_gmii_rst, eth_gmii_clk_en;
+  logic [7:0] eth_gmii_txd, eth_gmii_rxd;
+  logic       eth_gmii_tx_en, eth_gmii_tx_er;
+  logic       eth_gmii_rx_dv, eth_gmii_rx_er;
+
+`ifdef USE_ETHERNET
+  // PHY reset and MDIO start-up sequence, on a board clock independent of the PHY
+  logic eth_mdio_i, eth_mdio_o, eth_mdio_oe;
+
+  eth_phy_init i_eth_phy_init (
+    .clk_i        ( soc_clk     ),
+    .rst_ni       ( rst_n       ),
+    .phy_reset_no ( phy_reset_n ),
+    .mdc_o        ( phy_mdc     ),
+    .mdio_i       ( eth_mdio_i  ),
+    .mdio_o       ( eth_mdio_o  ),
+    .mdio_oe_o    ( eth_mdio_oe ),
+    .done_o       (             )
+  );
+
+  IOBUF #(
+    .DRIVE        ( 12        ),
+    .IBUF_LOW_PWR ( "FALSE"   ),
+    .IOSTANDARD   ( "DEFAULT" ),
+    .SLEW         ( "FAST"    )
+  ) i_mdio_iobuf (
+    .O  ( eth_mdio_i   ),
+    .IO ( phy_mdio     ),
+    .I  ( eth_mdio_o   ),
+    .T  ( ~eth_mdio_oe )
+  );
+
+  // SGMII over LVDS PCS/PMA core, clocked by the 625 MHz reference from the PHY
+  logic [15:0] eth_pcspma_status;
+  logic [ 4:0] eth_pcspma_config;
+  logic [15:0] eth_pcspma_an_config;
+
+  // Autonegotiation on, no isolate, no power down, no loopback
+  assign eth_pcspma_config    = 5'b10000;
+  // SGMII mode; link speed comes from the PHY through SGMII autonegotiation
+  assign eth_pcspma_an_config = 16'hD801;
+
+  xlnx_gig_ethernet_pcs_pma i_xlnx_gig_ethernet_pcs_pma (
+    // SGMII
+    .txp_0                  ( phy_sgmii_tx_p  ),
+    .txn_0                  ( phy_sgmii_tx_n  ),
+    .rxp_0                  ( phy_sgmii_rx_p  ),
+    .rxn_0                  ( phy_sgmii_rx_n  ),
+    // Reference clock from the PHY
+    .refclk625_p            ( phy_sgmii_clk_p ),
+    .refclk625_n            ( phy_sgmii_clk_n ),
+    // Asynchronous reset
+    .reset                  ( ~rst_n          ),
+    // Clock and reset outputs
+    .clk125_out             ( eth_gmii_clk    ),
+    .clk312_out             (                 ),
+    .rst_125_out            ( eth_gmii_rst    ),
+    .tx_logic_reset         (                 ),
+    .rx_logic_reset         (                 ),
+    .tx_locked              (                 ),
+    .rx_locked              (                 ),
+    .tx_pll_clk_out         (                 ),
+    .rx_pll_clk_out         (                 ),
+    // MAC clocking
+    .sgmii_clk_r_0          (                 ),
+    .sgmii_clk_f_0          (                 ),
+    .sgmii_clk_en_0         ( eth_gmii_clk_en ),
+    // Speed control, from the speed resolved by SGMII autonegotiation
+    .speed_is_10_100_0      ( eth_pcspma_status[11:10] != 2'b10 ),
+    .speed_is_100_0         ( eth_pcspma_status[11:10] == 2'b01 ),
+    // GMII
+    .gmii_txd_0             ( eth_gmii_txd    ),
+    .gmii_tx_en_0           ( eth_gmii_tx_en  ),
+    .gmii_tx_er_0           ( eth_gmii_tx_er  ),
+    .gmii_rxd_0             ( eth_gmii_rxd    ),
+    .gmii_rx_dv_0           ( eth_gmii_rx_dv  ),
+    .gmii_rx_er_0           ( eth_gmii_rx_er  ),
+    .gmii_isolate_0         (                 ),
+    // Configuration
+    .configuration_vector_0 ( eth_pcspma_config    ),
+    .an_interrupt_0         (                      ),
+    .an_adv_config_vector_0 ( eth_pcspma_an_config ),
+    .an_restart_config_0    ( 1'b0                 ),
+    // Status
+    .status_vector_0        ( eth_pcspma_status    ),
+    .signal_detect_0        ( 1'b1                 ),
+    // Unused bitslice cascade and RIU ports
+    .tx_bsc_rst_out         (                 ),
+    .rx_bsc_rst_out         (                 ),
+    .tx_bs_rst_out          (                 ),
+    .rx_bs_rst_out          (                 ),
+    .tx_rst_dly_out         (                 ),
+    .rx_rst_dly_out         (                 ),
+    .tx_bsc_en_vtc_out      (                 ),
+    .rx_bsc_en_vtc_out      (                 ),
+    .tx_bs_en_vtc_out       (                 ),
+    .rx_bs_en_vtc_out       (                 ),
+    .riu_clk_out            (                 ),
+    .riu_addr_out           (                 ),
+    .riu_wr_data_out        (                 ),
+    .riu_wr_en_out          (                 ),
+    .riu_nibble_sel_out     (                 ),
+    .riu_rddata_1           ( 16'b0           ),
+    .riu_valid_1            ( 1'b0            ),
+    .riu_prsnt_1            ( 1'b0            ),
+    .riu_rddata_2           ( 16'b0           ),
+    .riu_valid_2            ( 1'b0            ),
+    .riu_prsnt_2            ( 1'b0            ),
+    .riu_rddata_3           ( 16'b0           ),
+    .riu_valid_3            ( 1'b0            ),
+    .riu_prsnt_3            ( 1'b0            ),
+    .rx_btval_1             (                 ),
+    .rx_btval_2             (                 ),
+    .rx_btval_3             (                 ),
+    .tx_dly_rdy_1           ( 1'b1            ),
+    .rx_dly_rdy_1           ( 1'b1            ),
+    .rx_vtc_rdy_1           ( 1'b1            ),
+    .tx_vtc_rdy_1           ( 1'b1            ),
+    .tx_dly_rdy_2           ( 1'b1            ),
+    .rx_dly_rdy_2           ( 1'b1            ),
+    .rx_vtc_rdy_2           ( 1'b1            ),
+    .tx_vtc_rdy_2           ( 1'b1            ),
+    .tx_dly_rdy_3           ( 1'b1            ),
+    .rx_dly_rdy_3           ( 1'b1            ),
+    .rx_vtc_rdy_3           ( 1'b1            ),
+    .tx_vtc_rdy_3           ( 1'b1            ),
+    .tx_rdclk_out           (                 )
+  );
+`else
+  // No PHY on this board: MAC held in reset, no receive data
+  assign eth_gmii_clk    = 1'b0;
+  assign eth_gmii_rst    = 1'b1;
+  assign eth_gmii_clk_en = 1'b0;
+  assign eth_gmii_rxd    = 8'h00;
+  assign eth_gmii_rx_dv  = 1'b0;
+  assign eth_gmii_rx_er  = 1'b0;
+`endif
+
   //////////////////
   // Carfield Cfg //
   //////////////////
@@ -639,6 +795,16 @@ module carfield_top_xilinx
       .gpio_i                    (),
       .gpio_o                    (),
       .gpio_en_o                 (),
+      // Ethernet GMII interface
+      .eth_gmii_clk_i            (eth_gmii_clk),
+      .eth_gmii_rst_i            (eth_gmii_rst),
+      .eth_gmii_clk_en_i         (eth_gmii_clk_en),
+      .eth_gmii_rxd_i            (eth_gmii_rxd),
+      .eth_gmii_rx_dv_i          (eth_gmii_rx_dv),
+      .eth_gmii_rx_er_i          (eth_gmii_rx_er),
+      .eth_gmii_txd_o            (eth_gmii_txd),
+      .eth_gmii_tx_en_o          (eth_gmii_tx_en),
+      .eth_gmii_tx_er_o          (eth_gmii_tx_er),
 `ifdef GEN_NO_HYPERBUS
       // LLC Interface
       .llc_ar_data,
