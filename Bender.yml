@@ -41,6 +41,10 @@ sources:
     files:
       - hw/configs/carfield_l2dual_secure_pulp_periph.sv
 
+  - target: carfield_l2dual_secure_pulp_periph_ethernet
+    files:
+      - hw/configs/carfield_l2dual_secure_pulp_periph_ethernet.sv
+
   - target: carfield_l2dual_secure_pulp_periph_can_ethernet
     files:
       - hw/configs/carfield_l2dual_secure_pulp_periph_can_ethernet.sv
