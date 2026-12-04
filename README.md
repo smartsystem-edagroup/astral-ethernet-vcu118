@@ -20,6 +20,35 @@ To display the main *Make* build targets and their usage, from the root reposito
 ```tcl
 make help
 ```
+## Bitstream synthesis
+So far, only the configuration `carfield_l2dual_secure_pulp_periph` enables to synthesize the astral bitstream for the VCU118 board. 
+In order to obtain the bitstream with the secure island enabled and reachable through an auxiliary JTAG interface, 
+the first step is to generate the TCL script accordingly to the desired config:
+
+From the root repository:
+```tcl
+make "$(pwd)/target/xilinx/flavor_vanilla/scripts/add_sources.tcl" \
+    XILINX_FLAVOR=vanilla \
+    XILINX_BOARD=vcu118 \
+    CARFIELD_CONFIG=carfield_l2dual_secure_pulp_periph \
+    GEN_NO_HYPERBUS=1 \
+    GEN_EXT_JTAG=1 \
+    GEN_AUX_JTAG=1
+```
+
+This will generate the TCL script that will be used to generate the correct bitstream.
+Then:
+
+```tcl
+make isolde-xil-all \
+    XILINX_FLAVOR=vanilla \
+    XILINX_BOARD=vcu118 \
+    CARFIELD_CONFIG=carfield_l2dual_secure_pulp_periph \
+    GEN_NO_HYPERBUS=1 \
+    GEN_EXT_JTAG=1 \
+    GEN_AUX_JTAG=1
+```
+You'll find the `.bit` and `.ltx` files in `target/xilinx/flavor_vanilla/out`.
 
 The Make files are autodocumented.
 
